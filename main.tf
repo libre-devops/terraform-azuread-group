@@ -17,6 +17,48 @@ locals {
     { for k, v in azuread_group.this : k => v.object_id },
     { for k, v in azuread_group_without_members.this : k => v.object_id },
   )
+
+  # A group's effective administrative unit placement: literal object ids plus ids resolved from
+  # administrative units created in this call.
+  group_administrative_unit_ids = {
+    for k, v in local.groups : k => setunion(
+      coalesce(v.administrative_unit_ids, []),
+      [for au_key in v.administrative_unit_keys : azuread_administrative_unit.this[au_key].object_id],
+    )
+  }
+}
+
+# Administrative units. A single resource covers both membership modes: the provider leaves
+# membership unmanaged when members is omitted, so separate-mode units simply omit it and standalone
+# azuread_administrative_unit_member resources own the individual memberships.
+resource "azuread_administrative_unit" "this" {
+  for_each = var.administrative_units
+
+  display_name              = coalesce(each.value.display_name, each.key)
+  description               = each.value.description
+  hidden_membership_enabled = each.value.hidden_membership_enabled
+  prevent_duplicate_names   = each.value.prevent_duplicate_names
+  members                   = each.value.membership_management == "inline" && length(each.value.members) > 0 ? each.value.members : null
+}
+
+# Standalone administrative unit memberships for separate-mode units, keyed by a caller-chosen
+# logical name.
+resource "azuread_administrative_unit_member" "this" {
+  for_each = var.administrative_unit_members
+
+  administrative_unit_object_id = each.value.administrative_unit_id != null ? each.value.administrative_unit_id : azuread_administrative_unit.this[each.value.administrative_unit_key].object_id
+  member_object_id              = each.value.member_object_id
+}
+
+# Directory roles scoped to an administrative unit. role_object_id is the object id of an ACTIVATED
+# directory role (for example the activated_directory_role_object_ids output of
+# terraform-azuread-role-assignment), not the role template id.
+resource "azuread_administrative_unit_role_member" "this" {
+  for_each = var.administrative_unit_role_members
+
+  administrative_unit_object_id = each.value.administrative_unit_id != null ? each.value.administrative_unit_id : azuread_administrative_unit.this[each.value.administrative_unit_key].object_id
+  role_object_id                = each.value.role_object_id
+  member_object_id              = each.value.member_group_key != null ? local.group_object_ids[each.value.member_group_key] : each.value.member_object_id
 }
 
 # Inline-membership groups: Terraform owns the full member list.
@@ -37,7 +79,7 @@ resource "azuread_group" "this" {
   prevent_duplicate_names = each.value.prevent_duplicate_names
   onpremises_group_type   = each.value.onpremises_group_type
   writeback_enabled       = each.value.writeback_enabled
-  administrative_unit_ids = each.value.administrative_unit_ids
+  administrative_unit_ids = length(local.group_administrative_unit_ids[each.key]) > 0 ? local.group_administrative_unit_ids[each.key] : null
   owners                  = length(each.value.owners) > 0 ? each.value.owners : null
   members                 = length(each.value.members) > 0 ? each.value.members : null
 
@@ -74,7 +116,7 @@ resource "azuread_group_without_members" "this" {
   prevent_duplicate_names = each.value.prevent_duplicate_names
   onpremises_group_type   = each.value.onpremises_group_type
   writeback_enabled       = each.value.writeback_enabled
-  administrative_unit_ids = each.value.administrative_unit_ids
+  administrative_unit_ids = length(local.group_administrative_unit_ids[each.key]) > 0 ? local.group_administrative_unit_ids[each.key] : null
   owners                  = length(each.value.owners) > 0 ? each.value.owners : null
 
   external_senders_allowed   = each.value.external_senders_allowed

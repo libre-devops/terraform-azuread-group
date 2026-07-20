@@ -1,3 +1,18 @@
+output "administrative_unit_member_ids" {
+  description = "Standalone administrative unit membership ids (empty unless au_member_object_id is set)."
+  value       = module.groups.administrative_unit_member_ids
+}
+
+output "administrative_unit_object_ids" {
+  description = "Object ids of the created administrative units, keyed by unit name."
+  value       = module.groups.administrative_unit_object_ids
+}
+
+output "administrative_unit_role_member_ids" {
+  description = "Scoped directory role membership ids, keyed by logical name."
+  value       = module.groups.administrative_unit_role_member_ids
+}
+
 output "eligible_assignment_schedule_ids" {
   description = "Eligible PIM assignment schedule ids (empty unless enable_pim is set)."
   value       = module.pim.eligible_assignment_schedule_ids

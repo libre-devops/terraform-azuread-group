@@ -37,6 +37,141 @@ variable "active_group_assignments" {
   }
 }
 
+variable "administrative_unit_members" {
+  description = <<-DESC
+    Standalone administrative unit memberships (azuread_administrative_unit_member) for
+    separate-mode administrative units, keyed by a stable logical name. Provide the target unit
+    with exactly one of administrative_unit_key (a key of administrative_units) or
+    administrative_unit_id, and member_object_id of a user or group (service principals cannot be
+    administrative unit members).
+
+    member_object_id should be a user or a group NOT managed by Terraform: the azuread group
+    resources read administrative unit membership back onto the group, so adding a group this way
+    leaves that group's own plan trying to remove it again. Place a group defined in this call with
+    its administrative_unit_keys instead.
+  DESC
+
+  type = map(object({
+    administrative_unit_key = optional(string)
+    administrative_unit_id  = optional(string)
+    member_object_id        = string
+  }))
+
+  default = {}
+
+  validation {
+    condition     = alltrue([for k, v in var.administrative_unit_members : (v.administrative_unit_key != null) != (v.administrative_unit_id != null)])
+    error_message = "each administrative_unit_members entry must set exactly one of administrative_unit_key or administrative_unit_id."
+  }
+
+  validation {
+    condition = alltrue([
+      for k, v in var.administrative_unit_members :
+      v.administrative_unit_key == null ? true : contains(keys(var.administrative_units), v.administrative_unit_key)
+    ])
+    error_message = "each administrative_unit_key must reference a key of administrative_units."
+  }
+
+  # The provider removes standalone memberships when the same unit also owns an inline member list.
+  validation {
+    condition = alltrue([
+      for k, v in var.administrative_unit_members :
+      v.administrative_unit_key == null ? true : var.administrative_units[v.administrative_unit_key].membership_management == "separate"
+    ])
+    error_message = "administrative_unit_members can only target administrative units with membership_management = \"separate\"."
+  }
+}
+
+variable "administrative_unit_role_members" {
+  description = <<-DESC
+    Directory roles scoped to an administrative unit (azuread_administrative_unit_role_member),
+    keyed by a stable logical name. Grants a principal the given directory role over the members of
+    the unit only. role_object_id is the object id of an ACTIVATED directory role (for example the
+    activated_directory_role_object_ids output of terraform-azuread-role-assignment), not the role
+    template id. Provide the target unit with exactly one of administrative_unit_key or
+    administrative_unit_id, and the member with exactly one of member_group_key or member_object_id
+    (users, groups and service principals are all valid role members).
+  DESC
+
+  type = map(object({
+    administrative_unit_key = optional(string)
+    administrative_unit_id  = optional(string)
+    role_object_id          = string
+    member_group_key        = optional(string)
+    member_object_id        = optional(string)
+  }))
+
+  default = {}
+
+  validation {
+    condition     = alltrue([for k, v in var.administrative_unit_role_members : (v.administrative_unit_key != null) != (v.administrative_unit_id != null)])
+    error_message = "each administrative_unit_role_members entry must set exactly one of administrative_unit_key or administrative_unit_id."
+  }
+
+  validation {
+    condition     = alltrue([for k, v in var.administrative_unit_role_members : (v.member_group_key != null) != (v.member_object_id != null)])
+    error_message = "each administrative_unit_role_members entry must set exactly one of member_group_key or member_object_id."
+  }
+
+  validation {
+    condition = alltrue([
+      for k, v in var.administrative_unit_role_members :
+      v.administrative_unit_key == null ? true : contains(keys(var.administrative_units), v.administrative_unit_key)
+    ])
+    error_message = "each administrative_unit_key must reference a key of administrative_units."
+  }
+
+  validation {
+    condition = alltrue([
+      for k, v in var.administrative_unit_role_members :
+      v.member_group_key == null ? true : contains(keys(var.groups), v.member_group_key)
+    ])
+    error_message = "each member_group_key must reference a key of groups."
+  }
+}
+
+variable "administrative_units" {
+  description = <<-DESC
+    Map of Entra (Azure AD) administrative units to create, keyed by a stable logical name (the key
+    is the default display name).
+
+    Membership is controlled by membership_management, mirroring groups:
+      - "inline"   (default): members (users or groups, by object id) are set on the unit itself
+                              and Terraform owns the full member list. Note that placing a
+                              Terraform-managed group this way causes a persistent diff on that
+                              group's administrative_unit_ids; prefer the group's
+                              administrative_unit_keys for groups defined in this call.
+      - "separate":           the unit is created with membership unmanaged and each membership is
+                              a standalone entry in administrative_unit_members. Terraform owns
+                              only those memberships and leaves any others alone.
+  DESC
+
+  type = map(object({
+    display_name              = optional(string)
+    description               = optional(string)
+    hidden_membership_enabled = optional(bool)
+    prevent_duplicate_names   = optional(bool, true)
+    members                   = optional(set(string), [])
+    membership_management     = optional(string, "inline")
+  }))
+
+  default = {}
+
+  validation {
+    condition = alltrue([
+      for k, v in var.administrative_units : contains(["inline", "separate"], v.membership_management)
+    ])
+    error_message = "membership_management must be either inline or separate."
+  }
+
+  validation {
+    condition = alltrue([
+      for k, v in var.administrative_units : v.membership_management == "separate" ? length(v.members) == 0 : true
+    ])
+    error_message = "a separate-mode administrative unit must not set members; declare memberships in administrative_unit_members."
+  }
+}
+
 variable "eligible_group_assignments" {
   description = <<-DESC
     Eligible PIM assignments to a privileged access group (azuread_privileged_access_group_eligibility_schedule),
@@ -112,7 +247,11 @@ variable "groups" {
     prevent_duplicate_names = optional(bool, true)
     onpremises_group_type   = optional(string)
     writeback_enabled       = optional(bool)
-    administrative_unit_ids = optional(set(string))
+
+    # Administrative unit placement at creation: literal object ids, keys of administrative_units
+    # defined in this call, or a mix of both.
+    administrative_unit_ids  = optional(set(string))
+    administrative_unit_keys = optional(set(string), [])
 
     dynamic_membership = optional(object({
       enabled = bool
@@ -183,6 +322,24 @@ variable "groups" {
       for k, v in var.groups : coalesce(v.assignable_to_role, false) ? v.security_enabled : true
     ])
     error_message = "assignable_to_role can only be set on security-enabled groups."
+  }
+
+  validation {
+    condition = alltrue([
+      for k, v in var.groups : alltrue([for au in v.administrative_unit_keys : contains(keys(var.administrative_units), au)])
+    ])
+    error_message = "each administrative_unit_keys entry must reference a key of administrative_units."
+  }
+
+  # A unit that owns its member list inline would remove the group again on its next apply.
+  validation {
+    condition = alltrue([
+      for k, v in var.groups : alltrue([
+        for au in v.administrative_unit_keys :
+        !(contains(keys(var.administrative_units), au) && var.administrative_units[au].membership_management == "inline" && length(var.administrative_units[au].members) > 0)
+      ])
+    ])
+    error_message = "administrative_unit_keys cannot target a unit whose membership is owned inline (membership_management = \"inline\" with members set); use a separate-mode unit or drop its inline members."
   }
 }
 

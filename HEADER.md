@@ -15,9 +15,10 @@
 # Terraform Azure AD Group
 
 Create and manage Microsoft Entra (Azure AD) groups: security and Microsoft 365 groups, owners,
-static or dynamic membership (with a choice of full or additive membership management), and PIM for
+static or dynamic membership (with a choice of full or additive membership management), PIM for
 Groups (privileged access group eligibility and active assignment schedules, plus role management
-policies). Part of the Libre DevOps identity set alongside
+policies), and administrative units (creation, membership, group placement, and directory roles
+scoped to a unit). Part of the Libre DevOps identity set alongside
 [terraform-azuread-service-principal](https://github.com/libre-devops/terraform-azuread-service-principal)
 and
 [terraform-azuread-role-assignment](https://github.com/libre-devops/terraform-azuread-role-assignment).
@@ -54,6 +55,27 @@ Each group chooses how Terraform owns its membership with `membership_management
   member is a standalone `azuread_group_member`. Terraform owns only those memberships and leaves
   any others alone. Use this when membership is co-managed outside Terraform.
 
+## Administrative units
+
+`administrative_units` creates units, keyed like groups (the key is the default display name), with
+the same `membership_management` choice: `inline` (the unit owns its full member list; members must
+be users or groups by object id) or `separate` (membership left unmanaged on the unit, with each
+membership a standalone entry in `administrative_unit_members`).
+
+Place a group defined in the same call inside a unit with the group's `administrative_unit_keys`
+(or literal ids via `administrative_unit_ids`); the group is then created directly in the unit and
+the group resource owns the placement. Do NOT instead list a Terraform-managed group as a unit
+member: the azuread group resources read unit membership back onto the group, so the group's own
+plan would keep trying to remove it again. Validation blocks the equivalent trap of placing a group
+into a unit that owns its member list inline.
+
+`administrative_unit_role_members` grants directory roles scoped to a unit (administration over the
+unit's members only). `role_object_id` is the object id of an ACTIVATED directory role, for example
+the `activated_directory_role_object_ids` output of
+[terraform-azuread-role-assignment](https://github.com/libre-devops/terraform-azuread-role-assignment);
+the member can be a user, group (including one defined in the call, via `member_group_key`) or
+service principal.
+
 ## PIM for Groups
 
 `eligible_group_assignments`, `active_group_assignments` and `role_management_policies` drive PIM
@@ -70,6 +92,8 @@ application permissions, admin-consented):
 | Groups and membership (security or M365) | `Group.ReadWrite.All` (or `Directory.ReadWrite.All`), plus `GroupMember.ReadWrite.All` for the separate membership mode |
 | Role-assignable groups (`assignable_to_role = true`) | additionally `RoleManagement.ReadWrite.Directory` |
 | Owners that are user principals | additionally `User.Read.All` (or `Directory.Read.All`) |
+| Administrative units and membership | `AdministrativeUnit.ReadWrite.All` (or `Directory.ReadWrite.All`) |
+| Directory roles scoped to a unit | additionally `RoleManagement.ReadWrite.Directory` |
 | PIM eligibility schedules | `PrivilegedEligibilitySchedule.ReadWrite.AzureADGroup` |
 | PIM active assignment schedules | `PrivilegedAssignmentSchedule.ReadWrite.AzureADGroup` |
 | PIM role management policies | `RoleManagementPolicy.ReadWrite.AzureADGroup` |
@@ -82,4 +106,6 @@ can only be set when authenticating as a member user (a Microsoft Graph known is
 ## Examples
 
 - [`examples/minimal`](./examples/minimal) - the smallest valid call: one security group.
-- [`examples/complete`](./examples/complete) - both membership modes, and PIM for Groups behind an `enable_pim` flag.
+- [`examples/complete`](./examples/complete) - both membership modes, administrative units (group
+  placement and a scoped User Administrator role via the role-assignment module), and PIM for
+  Groups behind an `enable_pim` flag.

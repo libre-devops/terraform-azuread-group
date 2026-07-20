@@ -10,6 +10,15 @@ check "no_duplicate_group_display_names" {
   }
 }
 
+# The same duplicate-name trap applies to administrative units (prevent_duplicate_names guards
+# against clashes with EXISTING units, not between two entries in the same plan).
+check "no_duplicate_administrative_unit_display_names" {
+  assert {
+    condition     = length(distinct([for k, v in var.administrative_units : coalesce(v.display_name, k)])) == length(var.administrative_units)
+    error_message = "Two administrative units resolve to the same display_name. Give each unit a distinct display name (or key)."
+  }
+}
+
 # Standing privileged access is exactly what PIM exists to avoid: an ACTIVE assignment that never
 # expires means the principal is always a privileged member. Prefer an eligible assignment (or a
 # bounded active one) so access is just-in-time.
