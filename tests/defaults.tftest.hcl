@@ -209,6 +209,27 @@ run "administrative_unit_member_cannot_target_inline_owned_unit" {
   expect_failures = [var.administrative_unit_members]
 }
 
+run "administrative_unit_member_key_must_exist" {
+  command = plan
+
+  variables {
+    administrative_units = {}
+    administrative_unit_members = {
+      bad = {
+        administrative_unit_key = "missing-au"
+        member_object_id        = "33333333-3333-3333-3333-333333333333"
+      }
+    }
+    administrative_unit_role_members = {}
+    groups                           = {}
+    eligible_group_assignments       = {}
+    active_group_assignments         = {}
+    role_management_policies         = {}
+  }
+
+  expect_failures = [var.administrative_unit_members]
+}
+
 run "group_administrative_unit_key_must_exist" {
   command = plan
 

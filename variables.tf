@@ -73,10 +73,14 @@ variable "administrative_unit_members" {
   }
 
   # The provider removes standalone memberships when the same unit also owns an inline member list.
+  # The contains guard keeps an unknown key failing the exists validation above instead of erroring
+  # on the index here.
   validation {
     condition = alltrue([
       for k, v in var.administrative_unit_members :
-      v.administrative_unit_key == null ? true : var.administrative_units[v.administrative_unit_key].membership_management == "separate"
+      v.administrative_unit_key == null ? true : (
+        contains(keys(var.administrative_units), v.administrative_unit_key) ? var.administrative_units[v.administrative_unit_key].membership_management == "separate" : true
+      )
     ])
     error_message = "administrative_unit_members can only target administrative units with membership_management = \"separate\"."
   }
@@ -331,12 +335,14 @@ variable "groups" {
     error_message = "each administrative_unit_keys entry must reference a key of administrative_units."
   }
 
-  # A unit that owns its member list inline would remove the group again on its next apply.
+  # A unit that owns its member list inline would remove the group again on its next apply. The
+  # nested conditional guards the index: && evaluates both operands, so an unknown key would error
+  # here instead of failing the exists validation above.
   validation {
     condition = alltrue([
       for k, v in var.groups : alltrue([
         for au in v.administrative_unit_keys :
-        !(contains(keys(var.administrative_units), au) && var.administrative_units[au].membership_management == "inline" && length(var.administrative_units[au].members) > 0)
+        contains(keys(var.administrative_units), au) ? !(var.administrative_units[au].membership_management == "inline" && length(var.administrative_units[au].members) > 0) : true
       ])
     ])
     error_message = "administrative_unit_keys cannot target a unit whose membership is owned inline (membership_management = \"inline\" with members set); use a separate-mode unit or drop its inline members."
