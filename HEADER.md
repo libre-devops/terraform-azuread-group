@@ -92,7 +92,7 @@ application permissions, admin-consented):
 | Groups and membership (security or M365) | `Group.ReadWrite.All` (or `Directory.ReadWrite.All`), plus `GroupMember.ReadWrite.All` for the separate membership mode |
 | Role-assignable groups (`assignable_to_role = true`) | additionally `RoleManagement.ReadWrite.Directory` |
 | Owners that are user principals | additionally `User.Read.All` (or `Directory.Read.All`) |
-| Administrative units and membership | `AdministrativeUnit.ReadWrite.All` (or `Directory.ReadWrite.All`) |
+| Administrative units and membership | `AdministrativeUnit.ReadWrite.All` (specifically: Graph returns 403 for unit creation under `Directory.ReadWrite.All` alone, despite the provider docs listing it) |
 | Directory roles scoped to a unit | additionally `RoleManagement.ReadWrite.Directory` |
 | PIM eligibility schedules | `PrivilegedEligibilitySchedule.ReadWrite.AzureADGroup` |
 | PIM active assignment schedules | `PrivilegedAssignmentSchedule.ReadWrite.AzureADGroup` |
