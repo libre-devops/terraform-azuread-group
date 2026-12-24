@@ -110,18 +110,35 @@ can only be set when authenticating as a member user (a Microsoft Graph known is
   placement and a scoped User Administrator role via the role-assignment module), and PIM for
   Groups behind an `enable_pim` flag.
 
+## Terraform policy
+
+[`policies`](./policies) holds [Terraform policies](https://developer.hashicorp.com/terraform/policy) for
+the resources this module manages. In an HCP Terraform or Terraform Enterprise policy set they check
+every plan, whichever module or resource block a resource comes from.
+
+| Policy | Resource | What it asks for |
+|--------|----------|------------------|
+| `active_assignment_expires` | `azuread_privileged_access_group_assignment_schedule` | Set duration or `expiration_date` in place of `permanent_assignment`, or make the principal eligible, so that nobody stays in a privileged group for good. Ignore this for an emergency access account, which has to work without PIM. |
+
+They warn and never stop a run, and the module works the same without them. To use them, copy the
+folder at a release tag into the repository behind your policy set, and raise `enforcement_level` on
+the ones that should stop a run. They need Terraform 1.17 or later. `just policy` checks them with
+[`tfpolicy`](https://developer.hashicorp.com/terraform/policy/install), and the
+[Terraform policy standards](https://libredevops.org/docs/documents/terraform-policy-standards) say how
+they are written.
+
 <!-- BEGIN_TF_DOCS -->
 ## Requirements
 
 | Name | Version |
-|------|---------|
+| ---- | ------- |
 | <a name="requirement_terraform"></a> [terraform](#requirement\_terraform) | >= 1.9.0, < 2.0.0 |
 | <a name="requirement_azuread"></a> [azuread](#requirement\_azuread) | >= 3.0.0, < 4.0.0 |
 
 ## Providers
 
 | Name | Version |
-|------|---------|
+| ---- | ------- |
 | <a name="provider_azuread"></a> [azuread](#provider\_azuread) | >= 3.0.0, < 4.0.0 |
 
 ## Modules
@@ -131,7 +148,7 @@ No modules.
 ## Resources
 
 | Name | Type |
-|------|------|
+| ---- | ---- |
 | [azuread_administrative_unit.this](https://registry.terraform.io/providers/hashicorp/azuread/latest/docs/resources/administrative_unit) | resource |
 | [azuread_administrative_unit_member.this](https://registry.terraform.io/providers/hashicorp/azuread/latest/docs/resources/administrative_unit_member) | resource |
 | [azuread_administrative_unit_role_member.this](https://registry.terraform.io/providers/hashicorp/azuread/latest/docs/resources/administrative_unit_role_member) | resource |
@@ -146,7 +163,7 @@ No modules.
 ## Inputs
 
 | Name | Description | Type | Default | Required |
-|------|-------------|------|---------|:--------:|
+| ---- | ----------- | ---- | ------- | :------: |
 | <a name="input_active_group_assignments"></a> [active\_group\_assignments](#input\_active\_group\_assignments) | Active PIM assignments to a privileged access group (azuread\_privileged\_access\_group\_assignment\_schedule),<br/>keyed by a stable logical name. Grants an active (already effective) membership or ownership.<br/>Same reference and duration rules as eligible\_group\_assignments. | <pre>map(object({<br/>    group_key            = optional(string)<br/>    group_id             = optional(string)<br/>    principal_id         = string<br/>    assignment_type      = optional(string, "member")<br/>    justification        = optional(string)<br/>    ticket_number        = optional(string)<br/>    ticket_system        = optional(string)<br/>    start_date           = optional(string)<br/>    expiration_date      = optional(string)<br/>    duration             = optional(string)<br/>    permanent_assignment = optional(bool)<br/>  }))</pre> | `{}` | no |
 | <a name="input_administrative_unit_members"></a> [administrative\_unit\_members](#input\_administrative\_unit\_members) | Standalone administrative unit memberships (azuread\_administrative\_unit\_member) for<br/>separate-mode administrative units, keyed by a stable logical name. Provide the target unit<br/>with exactly one of administrative\_unit\_key (a key of administrative\_units) or<br/>administrative\_unit\_id, and member\_object\_id of a user or group (service principals cannot be<br/>administrative unit members).<br/><br/>member\_object\_id should be a user or a group NOT managed by Terraform: the azuread group<br/>resources read administrative unit membership back onto the group, so adding a group this way<br/>leaves that group's own plan trying to remove it again. Place a group defined in this call with<br/>its administrative\_unit\_keys instead. | <pre>map(object({<br/>    administrative_unit_key = optional(string)<br/>    administrative_unit_id  = optional(string)<br/>    member_object_id        = string<br/>  }))</pre> | `{}` | no |
 | <a name="input_administrative_unit_role_members"></a> [administrative\_unit\_role\_members](#input\_administrative\_unit\_role\_members) | Directory roles scoped to an administrative unit (azuread\_administrative\_unit\_role\_member),<br/>keyed by a stable logical name. Grants a principal the given directory role over the members of<br/>the unit only. role\_object\_id is the object id of an ACTIVATED directory role (for example the<br/>activated\_directory\_role\_object\_ids output of terraform-azuread-role-assignment), not the role<br/>template id. Provide the target unit with exactly one of administrative\_unit\_key or<br/>administrative\_unit\_id, and the member with exactly one of member\_group\_key or member\_object\_id<br/>(users, groups and service principals are all valid role members). | <pre>map(object({<br/>    administrative_unit_key = optional(string)<br/>    administrative_unit_id  = optional(string)<br/>    role_object_id          = string<br/>    member_group_key        = optional(string)<br/>    member_object_id        = optional(string)<br/>  }))</pre> | `{}` | no |
@@ -158,7 +175,7 @@ No modules.
 ## Outputs
 
 | Name | Description |
-|------|-------------|
+| ---- | ----------- |
 | <a name="output_active_assignment_schedule_ids"></a> [active\_assignment\_schedule\_ids](#output\_active\_assignment\_schedule\_ids) | Map of active PIM assignment key to its request id and provisioning status. |
 | <a name="output_administrative_unit_ids_zipmap"></a> [administrative\_unit\_ids\_zipmap](#output\_administrative\_unit\_ids\_zipmap) | Map of administrative unit key to an object of its name and object id, for easy composition. |
 | <a name="output_administrative_unit_member_ids"></a> [administrative\_unit\_member\_ids](#output\_administrative\_unit\_member\_ids) | Map of standalone administrative unit membership key to its resource id. |

@@ -109,3 +109,20 @@ can only be set when authenticating as a member user (a Microsoft Graph known is
 - [`examples/complete`](./examples/complete) - both membership modes, administrative units (group
   placement and a scoped User Administrator role via the role-assignment module), and PIM for
   Groups behind an `enable_pim` flag.
+
+## Terraform policy
+
+[`policies`](./policies) holds [Terraform policies](https://developer.hashicorp.com/terraform/policy) for
+the resources this module manages. In an HCP Terraform or Terraform Enterprise policy set they check
+every plan, whichever module or resource block a resource comes from.
+
+| Policy | Resource | What it asks for |
+|--------|----------|------------------|
+| `active_assignment_expires` | `azuread_privileged_access_group_assignment_schedule` | Set duration or `expiration_date` in place of `permanent_assignment`, or make the principal eligible, so that nobody stays in a privileged group for good. Ignore this for an emergency access account, which has to work without PIM. |
+
+They warn and never stop a run, and the module works the same without them. To use them, copy the
+folder at a release tag into the repository behind your policy set, and raise `enforcement_level` on
+the ones that should stop a run. They need Terraform 1.17 or later. `just policy` checks them with
+[`tfpolicy`](https://developer.hashicorp.com/terraform/policy/install), and the
+[Terraform policy standards](https://libredevops.org/docs/documents/terraform-policy-standards) say how
+they are written.
